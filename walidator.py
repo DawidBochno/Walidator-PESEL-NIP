@@ -234,46 +234,76 @@ def run(inp, out_dir, mapping_text="", log=print):
 
 
 def gui():
+    import ctypes
     import tkinter as tk
     from tkinter import filedialog, ttk, scrolledtext
 
+    try:  # ostry tekst na ekranach ze skalowaniem 125/150%
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except (AttributeError, OSError):
+        pass
     root = tk.Tk()
     root.title("Walidator PESEL / NIP / REGON / IBAN")
-    root.geometry("780x520")
-    pad = dict(padx=6, pady=3)
+    skala = root.winfo_fpixels("1i") / 96
+    px = lambda n: int(n * skala)
+    ekran = lambda w, h: (min(px(w), root.winfo_screenwidth() - 40),
+                          min(px(h), root.winfo_screenheight() - 80))
+    root.geometry("%dx%d" % ekran(780, 540))
+    root.minsize(*ekran(640, 400))
+    m, gap = px(12), px(4)  # margines okna, odstep
 
     v_in = tk.StringVar(value=os.path.join(APP_DIR, "INPUT"))
     v_out = tk.StringVar(value=os.path.join(APP_DIR, "OUTPUT"))
     v_map = tk.StringVar()
 
+    # --- wejscie: etykieta | pole (rozciaga sie) | przyciski
     f = ttk.Frame(root)
-    f.pack(fill="x", **pad)
-    ttk.Label(f, text="Plik lub folder:").grid(row=0, column=0, sticky="w", **pad)
-    ttk.Entry(f, textvariable=v_in, width=60).grid(row=0, column=1, **pad)
-    ttk.Button(f, text="Plik...", command=lambda: v_in.set(filedialog.askopenfilename(
-        filetypes=[("Excel", "*.xlsx *.xlsm")]) or v_in.get())).grid(row=0, column=2, **pad)
-    ttk.Button(f, text="Folder...", command=lambda: v_in.set(
-        filedialog.askdirectory() or v_in.get())).grid(row=0, column=3, **pad)
-    ttk.Label(f, text="Folder wyjsciowy:").grid(row=1, column=0, sticky="w", **pad)
-    ttk.Entry(f, textvariable=v_out, width=60).grid(row=1, column=1, **pad)
-    ttk.Button(f, text="Wybierz...", command=lambda: v_out.set(
-        filedialog.askdirectory() or v_out.get())).grid(row=1, column=2, **pad)
-    ttk.Label(f, text="Kolumny:").grid(row=2, column=0, sticky="w", **pad)
-    ttk.Entry(f, textvariable=v_map, width=60).grid(row=2, column=1, **pad)
-    ttk.Label(f, text="puste = rozpoznaj po naglowku; recznie np.  C=PESEL, D=NIP, E=IBAN",
-              foreground="gray").grid(row=3, column=1, sticky="w", padx=6)
+    f.pack(fill="x", padx=m, pady=(m, 0))
+    f.columnconfigure(1, weight=1)
 
-    log_box = scrolledtext.ScrolledText(root, height=16)
+    def pole(r, txt, var):
+        ttk.Label(f, text=txt).grid(row=r, column=0, sticky="w", padx=(0, 2 * gap), pady=gap)
+        w = ttk.Entry(f, textvariable=var)
+        w.grid(row=r, column=1, sticky="ew", pady=gap)
+        return w
+
+    def przycisk(r, c, txt, akcja):
+        ttk.Button(f, text=txt, command=akcja).grid(row=r, column=c, sticky="ew", padx=(2 * gap, 0), pady=gap)
+
+    pole(0, "Plik lub folder:", v_in)
+    przycisk(0, 2, "Plik...", lambda: v_in.set(filedialog.askopenfilename(
+        filetypes=[("Excel", "*.xlsx *.xlsm")]) or v_in.get()))
+    przycisk(0, 3, "Folder...", lambda: v_in.set(filedialog.askdirectory() or v_in.get()))
+    pole(1, "Folder wyników:", v_out)
+    przycisk(1, 2, "Wybierz...", lambda: v_out.set(filedialog.askdirectory() or v_out.get()))
+    pole(2, "Kolumny:", v_map)
+    ttk.Label(f, text="Puste = rozpoznaj po nagłówku; ręcznie np.  C=PESEL, D=NIP, E=IBAN",
+              foreground="#595959").grid(row=3, column=1, sticky="w")
+
+    # --- pasek akcji: glowny przycisk zawsze pierwszy z lewej
+    h = ttk.Frame(root)
+    h.pack(fill="x", padx=m, pady=(m, 2 * gap))
+    btn = ttk.Button(h, text="Sprawdź", default="active", width=18)
+    btn.pack(side="left", ipady=gap)
+
+    def otworz_folder():
+        folder = v_out.get().strip('" ')
+        try:
+            os.makedirs(folder, exist_ok=True)
+            os.startfile(folder)
+        except OSError as e:
+            log("BLAD: nie mozna otworzyc folderu (%s)." % (e.strerror or e))
+
+    ttk.Button(h, text="Otwórz folder wyników", command=otworz_folder).pack(side="left", padx=(2 * gap, 0), ipady=gap)
+
+    log_box = scrolledtext.ScrolledText(root, height=8, font=("Consolas", 9))
+    log_box.pack(fill="both", expand=True, padx=m, pady=(0, m))
 
     def log(msg):
         def put():
             log_box.insert("end", str(msg) + "\n")
             log_box.see("end")
         root.after(0, put)
-
-    btn = ttk.Button(root, text="Sprawdz")
-    btn.pack(pady=6)
-    log_box.pack(fill="both", expand=True, **pad)
 
     def start():
         inp, out = v_in.get().strip('" '), v_out.get().strip('" ')
@@ -297,6 +327,15 @@ def gui():
         threading.Thread(target=work, daemon=True).start()
 
     btn.config(command=start)
+
+    def enter(ev):
+        if ev.widget.winfo_class() == "TButton":
+            ev.widget.invoke()
+        elif ev.widget.winfo_class() != "Text":
+            btn.invoke()
+
+    root.bind("<Return>", enter)
+    btn.focus_set()
     if "--selftest" in sys.argv:
         root.after(200, root.destroy)
     import aktualizacja

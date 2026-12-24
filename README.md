@@ -78,7 +78,7 @@ jest sprawdzany. Puste komórki są pomijane.
 3. **Folder wyjściowy** — tu trafią sprawdzone kopie (domyślnie `OUTPUT`).
 4. **Kolumny** — zostaw puste, jeśli nagłówki kolumn zawierają nazwy
    numerów. W przeciwnym razie wpisz je ręcznie (patrz wyżej).
-5. Kliknij **Sprawdz** i otwórz plik `_sprawdzony.xlsx`.
+5. Kliknij **Sprawdź** i otwórz plik `_sprawdzony.xlsx`.
 
 Do wypróbowania: plik [`przyklad/wnioskodawcy.xlsx`](przyklad/) z fikcyjnymi
 danymi, w którym są cztery błędne numery.
