@@ -105,8 +105,9 @@ o to poprosi, uruchom też raz `install.bat` (zmieniły się biblioteki).
   istnieje i należy do tej osoby. Program nie łączy się z rejestrami
   (GUS, CEIDG, biała lista VAT).
 - Stary format `.xls` nie jest obsługiwany — zapisz plik jako `.xlsx`.
-- Komórki z formułami są sprawdzane jako tekst formuły; wklej je wcześniej
-  jako wartości.
+- W komórkach z formułami sprawdzany jest wynik zapisany w pliku przez Excela.
+  Formuły bez wyniku (pusty tekst albo plik z innego programu, który go nie
+  zapisał) są pomijane, a program podaje ich liczbę.
 - Plik otwarty w Excelu można sprawdzać, ale wynik zapisywany jest jako
   osobna kopia.
 
