@@ -159,6 +159,8 @@ def check_file(src, dst, mapping=None, log=print):
     wb = openpyxl.load_workbook(src, keep_vba=src.lower().endswith(".xlsm"))
     stats = {}
     errors = []
+    values = None  # ten sam plik z wynikami formul, wczytywany tylko gdy sa formuly
+    no_result = 0
     for ws in wb.worksheets:
         cols = mapping or detect_columns(ws)
         if not cols:
@@ -177,21 +179,30 @@ def check_file(src, dst, mapping=None, log=print):
         for row in range(2, ws.max_row + 1):
             for c, kind in cols.items():
                 cell = ws.cell(row, c)
-                if cell.value is None or str(cell.value).strip() == "":
+                value = cell.value
+                if cell.data_type == "f":  # sprawdzamy wynik formuly, nie jej tekst
+                    values = values or openpyxl.load_workbook(src, data_only=True)
+                    value = values[ws.title].cell(row, c).value
+                    if value is None:
+                        no_result += 1
+                if value is None or str(value).strip() == "":
                     continue
                 st = stats.setdefault(kind, [0, 0])
-                err = check(kind, cell.value)
+                err = check(kind, value)
                 if err:
                     st[1] += 1
                     cell.fill = red
                     cell.comment = Comment("%s: %s" % (kind, err), "Walidator")
-                    errors.append("%s!%s  %s  %s" % (ws.title, cell.coordinate, cell.value, err))
+                    errors.append("%s!%s  %s  %s" % (ws.title, cell.coordinate, value, err))
                     continue
                 st[0] += 1
                 if c in extra:
-                    born, sex = pesel_info(normalize(cell.value, kind))
+                    born, sex = pesel_info(normalize(value, kind))
                     ws.cell(row, extra[c], born).number_format = "yyyy-mm-dd"
                     ws.cell(row, extra[c] + 1, sex)
+    if no_result:
+        log("  UWAGA: pominieto %d komorek z formula bez wyniku (pustym albo niezapisanym)"
+            " - jesli to nie puste pola, otworz i zapisz plik w Excelu." % no_result)
     if not stats:
         log("  Brak numerow do sprawdzenia (kolumny rozpoznawane po naglowku w wierszu 1)"
             " - mozna je wpisac recznie, np. C=PESEL. Plik nie zapisany.")
@@ -400,6 +411,18 @@ def selftest():
     assert ws["F2"].value.date() == datetime.date(2002, 7, 8) and ws["G2"].value == "K"
     assert ws["F3"].value is None and ws["G4"].value == "M"
     assert any("PESEL: 2 OK, 1 bledne" in x for x in lines), lines
+
+    # formuly: plik z openpyxl nie ma zapisanych wynikow - nie zaznaczac, tylko ostrzec
+    wb = openpyxl.Workbook()
+    wb.active.append(["PESEL"])
+    wb.active.append(['="4405140"&"1359"'])
+    wb.active.append(["44051401359"])
+    wb.save(os.path.join(tmp, "formuly.xlsx"))
+    notes = []
+    st = check_file(os.path.join(tmp, "formuly.xlsx"), os.path.join(tmp, "f_out.xlsx"), log=notes.append)
+    assert st == {"PESEL": [1, 0]} and any("pominieto 1 komorek" in x for x in notes), (st, notes)
+    ws = openpyxl.load_workbook(os.path.join(tmp, "f_out.xlsx")).active
+    assert not ws["A2"].comment and ws["A2"].value.startswith("=")
 
     # reczne kolumny: sprawdza tylko wskazane
     run(os.path.join(tmp, "lista.xlsx"), os.path.join(tmp, "out2"), "C=NIP", lines.append)
